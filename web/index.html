@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>制备色谱采收台 · A/B 竞争吸附切窗</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧪</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">🧪</div>
+    <div>
+      <h1>制备色谱采收台</h1>
+      <div class="sub">A（目标）/ B（慢脱杂）竞争吸附 · 单窗切阀最优采收 · 状态重启保留</div>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <div class="health"><span class="dot" id="healthDot"></span><span id="healthText">连接中…</span></div>
+  <button class="btn" id="btnReference">📋 四道参考核验</button>
+  <button class="btn ghost sm" id="btnRefresh">刷新状态</button>
+</header>
+
+<main class="layout">
+  <!-- 左：参数与操作 -->
+  <section class="col-left">
+    <div class="card">
+      <h2>采收工况 <span class="hint">P∈(0.5,1) · Y&gt;0 · u∈[0,5]²</span></h2>
+      <div class="field">
+        <label>罐纯 P（入罐 A 占比下限）<b id="PVal">0.92</b></label>
+        <input type="range" id="P" min="0.51" max="0.999" step="0.01" value="0.92">
+        <div class="input-row" style="margin-top:6px">
+          <input type="number" id="PNum" min="0.501" max="0.999" step="0.01" value="0.92">
+        </div>
+      </div>
+      <div class="field">
+        <label>目标收量 Y（A 量）<b id="YVal">0.40</b></label>
+        <input type="number" id="Y" min="0.01" step="0.01" value="0.4">
+      </div>
+      <div class="field">
+        <label>进样浓度 u（t&lt;0.4 脉冲，余 0）</label>
+        <div class="feed-grid">
+          <div class="feed-cell">
+            <div class="nm"><span class="swatch A"></span>u_A（a=1，快）</div>
+            <input type="number" id="uA" min="0" max="5" step="0.1" value="2.5">
+          </div>
+          <div class="feed-cell">
+            <div class="nm"><span class="swatch B"></span>u_B（a=3，慢脱）</div>
+            <input type="number" id="uB" min="0" max="5" step="0.1" value="0.3">
+          </div>
+        </div>
+      </div>
+      <div class="btn-stack">
+        <button class="btn primary span2" id="btnPlan">🔍 双网格计算最优切窗（128/256）</button>
+        <button class="btn good" id="btnCommit">✅ 确认采收入罐</button>
+        <button class="btn warn" id="btnWash">🚿 洗柱 u=0 排废</button>
+        <button class="btn" id="btnClearTank">🫗 清罐保柱</button>
+        <button class="btn danger" id="btnReset">↺ 复位（柱+罐）</button>
+      </div>
+      <p class="muted" style="font-size:11.5px;margin:10px 2px 0;line-height:1.6">
+        计算为预览，不改柱态；「确认采收」在细格(256)达标且 A≥Y 时才把切窗量入罐并推进柱态，否则拒收并保持原态。坏参数返回 400 且状态不变。
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>守恒与网格</h2>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="k-label">质量守恒最大残差</div><div class="k-val small" id="kBal">—</div></div>
+        <div class="kpi"><div class="k-label">双网格耗时</div><div class="k-val small" id="kTime">—</div></div>
+        <div class="kpi"><div class="k-label">粗格 N=128 A</div><div class="k-val small A" id="kCoarseA">—</div></div>
+        <div class="kpi"><div class="k-label">细格 N=256 A</div><div class="k-val small A" id="kFineA">—</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 中：图表与结果 -->
+  <section class="col-center">
+    <div class="card">
+      <h2>出口色谱曲线与单窗切阀 <span class="hint">∫ c(1,t) dt</span></h2>
+      <div id="bannerSlot"></div>
+      <div class="chart-wrap">
+        <canvas id="chart"></canvas>
+        <div class="chart-tip" id="chartTip"></div>
+      </div>
+      <div class="chart-legend">
+        <span><i style="background:var(--A)"></i>c_A(1,t) 目标组分</span>
+        <span><i style="background:var(--B)"></i>c_B(1,t) 慢脱杂</span>
+        <span><i style="background:var(--window);border:1px solid var(--accent)"></i>最优采收窗 [a,b]（窗长≤0.5）</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>最优切窗结果</h2>
+      <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr)">
+        <div class="kpi"><div class="k-label">切窗 [a,b]</div><div class="k-val small mono" id="kWindow">—</div></div>
+        <div class="kpi"><div class="k-label">窗长</div><div class="k-val small" id="kLen">—</div></div>
+        <div class="kpi"><div class="k-label">收 A 量</div><div class="k-val A" id="kA">—</div></div>
+        <div class="kpi"><div class="k-label">窗内 A 占比</div><div class="k-val" id="kPurity">—</div></div>
+      </div>
+      <div style="margin-top:14px" class="table-scroll">
+        <table class="data" id="gridTable">
+          <thead><tr><th>网格</th><th>窗起点</th><th>窗终点</th><th>A 量</th><th>B 量</th><th>纯度</th><th>守恒残差</th><th>耗时 ms</th></tr></thead>
+          <tbody><tr><td colspan="8" class="muted" style="text-align:center">尚未计算</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 右：罐与日志 -->
+  <aside class="col-right">
+    <div class="card">
+      <h2>储罐 <span class="hint">重启保留</span></h2>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="k-label">罐内 A 累计</div><div class="k-val A" id="tankA">0.000</div></div>
+        <div class="kpi"><div class="k-label">罐内 B 累计</div><div class="k-val B" id="tankB">0.000</div></div>
+        <div class="kpi"><div class="k-label">罐纯 A/(A+B)</div><div class="k-val small" id="tankP">空罐</div></div>
+        <div class="kpi"><div class="k-label">接收 / 拒收</div><div class="k-val small"><span id="tankAcc">0</span> / <span id="tankRej">0</span></div></div>
+      </div>
+      <div style="margin-top:10px;font-size:12px;color:var(--muted)" id="colSummary">柱 N=256 · 柱载 A — · B —</div>
+    </div>
+
+    <div class="card">
+      <h2>操作审计日志</h2>
+      <div class="table-scroll" id="logBox" style="max-height:420px">
+        <div class="muted" style="font-size:12.5px">暂无记录</div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<footer class="foot">
+  模型：c_t+c_x=0.02c_xx−q_t，q_t=10(ac/(1+c_A+c_B)−q)，a_A=1 / a_B=3 · 左 Danckwerts 通量边界、右零梯度 · 有限体积 CN-Thomas · 守恒残差 ≤1e-7 · Docker Compose 一键启动
+</footer>
+
+<!-- 参考核验弹窗 -->
+<div class="modal-backdrop" id="refModal">
+  <div class="modal">
+    <button class="btn sm close" id="refClose">关闭 ✕</button>
+    <h2>题给四道参考工况核验 <span class="hint" id="refSummary"></span></h2>
+    <div id="refBody"><div class="muted">点击「四道参考核验」运行双网格引擎与完整状态流…</div></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+services:
+  chroma-harvest:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: chroma-harvest-station:latest
+    container_name: chroma-harvest
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      CHROMA_DATA_DIR: /app/data
+    volumes:
+      - chroma-data:/app/data
+    # 题设资源约束：单次 plan 实测 ~0.28s、进程峰值 RSS ~22MiB（纯标准库）
+    mem_limit: 64m
+    mem_reservation: 16m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:8000/healthz',timeout=2); sys.exit(0 if r.status==200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 4s
+
+volumes:
+  chroma-data:

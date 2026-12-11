@@ -1,0 +1,35 @@
+{
+  "name": "chroma-harvest-reference-flow",
+  "description": "题给四道参考验收点对应的采收台 API 流程示例。所有请求均为 JSON；服务默认 http://localhost:8000。",
+  "base_url": "http://localhost:8000",
+  "tolerances": {"amount": 0.005, "window": 0.02, "mass_balance": 1e-7},
+  "steps": [
+    {"id": "reset", "method": "POST", "path": "/api/reset", "body": {}},
+    {"id": "R1-plan", "method": "POST", "path": "/api/plan",
+     "body": {"P": 0.92, "Y": 0.4, "u": [2.5, 0.3]},
+     "expect": {"window": [1.18, 1.68], "A": 0.47, "decision": "accept"}},
+    {"id": "R1-commit", "method": "POST", "path": "/api/commit",
+     "body": {"P": 0.92, "Y": 0.4, "u": [2.5, 0.3], "token": "demo-r1"}},
+    {"id": "R2-plan-bad-direct", "method": "POST", "path": "/api/plan",
+     "body": {"P": 0.92, "Y": 0.4, "u": [2.5, 2.0]},
+     "expect": {"decision": "reject", "A_reference": 0.287}},
+    {"id": "R2-commit-reject", "method": "POST", "path": "/api/commit",
+     "body": {"P": 0.92, "Y": 0.4, "u": [2.5, 2.0], "token": "demo-r2"}},
+    {"id": "wash-1", "method": "POST", "path": "/api/wash", "body": {}},
+    {"id": "R3-after-wash-commit", "method": "POST", "path": "/api/commit",
+     "body": {"P": 0.92, "Y": 0.4, "u": [2.5, 0.3], "token": "demo-r3"},
+     "expect": {"window": [0.92, 1.42], "A": 0.408, "decision": "accept"}},
+    {"id": "clear-tank", "method": "POST", "path": "/api/clear-tank", "body": {}},
+    {"id": "wash-2", "method": "POST", "path": "/api/wash", "body": {}},
+    {"id": "R4-clear-tank-wash-commit", "method": "POST", "path": "/api/commit",
+     "body": {"P": 0.92, "Y": 0.4, "u": [2.5, 0.3], "token": "demo-r4"},
+     "expect": {"A_reference": 0.136, "decision": "reject"}},
+    {"id": "state", "method": "GET", "path": "/api/state"}
+  ],
+  "notes": [
+    "/api/plan 为纯预览，不改变柱/罐状态；/api/commit 为事务提交，仅在细格 N=256 达标且 A>=Y 时推进柱态并入罐。",
+    "坏参（P 不在 (0.5,1)、Y<=0、u 分量不在 [0,5]）返回 HTTP 400 且状态不变。",
+    "状态持久化于 CHROMA_DATA_DIR/station-state.json（Docker 卷 chroma-data），重启保留。",
+    "仓库 scripts/selftest.py 会在引擎、状态机与可选 HTTP 三个层面复现并输出 verification/selftest-report.json。"
+  ]
+}
